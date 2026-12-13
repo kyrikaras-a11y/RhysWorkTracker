@@ -39,7 +39,9 @@ function money(n) {
 // ---------- List view ----------
 
 function renderJobsList(jobs, activeFilter) {
-  const filtered = activeFilter === 'All' ? jobs : jobs.filter(j => j['Job Status'] === activeFilter);
+  const idNum = j => parseInt(String(j['Job ID'] || '').replace(/\D/g, ''), 10) || 0;
+  const newestFirst = (jobs || []).slice().sort((a, b) => idNum(b) - idNum(a));
+  const filtered = activeFilter === 'All' ? newestFirst : newestFirst.filter(j => j['Job Status'] === activeFilter);
   const tabs = ['All', ...JOB_STATUSES].map(s =>
     `<button data-status="${s}" class="${s === activeFilter ? 'active' : ''}">${s}</button>`
   ).join('');
