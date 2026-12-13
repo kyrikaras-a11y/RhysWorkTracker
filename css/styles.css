@@ -378,3 +378,6 @@ p { margin: 0 0 8px; color: var(--text-muted); }
 .li-card .li-remove { width: 40px; height: 40px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-size: 1.3rem; line-height: 1; cursor: pointer; flex-shrink: 0; }
 .li-card .field { margin-bottom: 8px; }
 .li-card .li-opt { font-weight: 400; text-transform: none; opacity: .7; }
+
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip { border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); border-radius: 999px; padding: 8px 14px; font-size: 0.9rem; cursor: pointer; min-height: 38px; }
