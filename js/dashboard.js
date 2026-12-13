@@ -14,31 +14,64 @@ function dbMoney(n) {
 }
 
 Router.register('dashboard', async () => {
-  let connected = false;
-  try { await Api.testConnection(); connected = true; } catch (e) {}
-
-  if (!connected) {
+  if (!Api.getBaseUrl()) {
     return `
       <h1>Dashboard</h1>
       <div class="empty-state">Not connected yet.<br>Head to <strong>More → Settings</strong> to add your Apps Script URL.</div>
     `;
   }
-
-  let data = null;
-  let loadError = null;
-  try { data = await Api.get('getDashboardData'); } catch (e) { loadError = e.message; }
+  // Show the last dashboard instantly, then refresh it in the background.
+  let cached = null;
+  try { cached = JSON.parse(localStorage.getItem('tradesapp_dashboard_cache') || 'null'); } catch (e) {}
+  const refresh = Api.get('getDashboardData').then(d => {
+    window._dashboardData = d;
+    try { localStorage.setItem('tradesapp_dashboard_cache', JSON.stringify(d)); } catch (e) {}
+    return d;
+  });
+  if (cached && cached.income && cached.expenses) {
+    window._dashboardData = cached;
+    refresh.then(d => {
+      if (document.getElementById('dash-root')) {
+        document.getElementById('page-container').innerHTML = renderDashboard(d);
+        wireDashboardPage();
+      }
+    }).catch(() => {});
+    return renderDashboard(cached);
+  }
+  let data = null, loadError = null;
+  try { data = await refresh; } catch (e) { loadError = e.message; }
   if (!data) {
     return `<h1>Dashboard</h1><div class="empty-state">Couldn't load dashboard data.${loadError ? `<br><small>${escapeHtml(loadError)}</small>` : ''}</div>`;
   }
-  window._dashboardData = data;
   return renderDashboard(data);
 });
+
+function renderContractorSection(c, period) {
+  if (!c) return '<div class="card"><p>No contractor data yet.</p></div>';
+  const lists = { month: c.month, quarter: c.quarter, fy: c.fy };
+  const labels = { month: 'This Month', quarter: c.quarterLabel || 'This Quarter', fy: 'FY ' + (c.fyLabel || '') };
+  const list = lists[period] || [];
+  const total = list.reduce((s, x) => s + (parseFloat(x.total) || 0), 0);
+  const tabs = ['month', 'quarter', 'fy'].map(k =>
+    `<button data-period="${k}" class="${k === period ? 'active' : ''}">${escapeHtml(labels[k])}</button>`).join('');
+  const rows = list.length ? list.map(x => `
+      <div class="card-row"><span class="label">${escapeHtml(x.name)} <span style="opacity:.6">· ${x.count} payment${x.count === 1 ? '' : 's'}</span></span><span class="value">${dbMoney(x.total)}</span></div>
+    `).join('') : '<p>No contractor payments in this period.</p>';
+  return `
+    <div class="tab-strip" id="contractor-period-tabs">${tabs}</div>
+    <div class="card" id="contractor-card">
+      ${rows}
+      ${list.length ? `<div class="card-row" style="border-top:1px solid var(--border);margin-top:4px;padding-top:8px"><span class="label" style="font-weight:700">Total (incl. GST)</span><span class="value" style="font-weight:800">${dbMoney(total)}</span></div>` : ''}
+    </div>
+  `;
+}
 
 function renderDashboard(data) {
   const netClass = data.profit.netFYTD >= 0 ? 'positive' : 'negative';
   const gstClass = data.gst.netPayable >= 0 ? 'negative' : 'positive';
 
   return `
+    <div id="dash-root"></div>
     <h1>Dashboard</h1>
 
     <h3>Income</h3>
@@ -80,6 +113,9 @@ function renderDashboard(data) {
       <div class="card-row" style="border-top:1px solid var(--border);margin-top:4px;padding-top:8px"><span class="label" style="font-weight:700">Net Profit</span><span class="value ${netClass}" style="font-weight:800">${dbMoney(data.profit.netFYTD)}</span></div>
     </div>
 
+    <h3 style="margin-top:20px">Contractors</h3>
+    ${renderContractorSection(data.contractors, window._contractorPeriod || 'month')}
+
     <h3 style="margin-top:20px">GST (FY ${escapeHtml(data.gst.periodLabel || '')})</h3>
     <div class="card">
       <div class="card-row"><span class="label">Collected</span><span class="value">${dbMoney(data.gst.gstCollected)}</span></div>
@@ -112,6 +148,8 @@ function renderDashboard(data) {
 
 function wireDashboardPage() {
   const data = window._dashboardData;
+
+  wireDashboardPage_contractorTabs(data);
 
   document.querySelectorAll('#overdue-list .list-item').forEach(item => {
     item.addEventListener('click', () => showJobDetail(item.dataset.jobId));
@@ -185,4 +223,17 @@ function wireDashboardPage() {
       }
     }));
   }
+}
+
+function wireDashboardPage_contractorTabs(data) {
+  document.querySelectorAll('#contractor-period-tabs button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      window._contractorPeriod = btn.dataset.period;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = renderContractorSection(data.contractors, window._contractorPeriod);
+      document.getElementById('contractor-card').replaceWith(tmp.querySelector('#contractor-card'));
+      document.getElementById('contractor-period-tabs').replaceWith(tmp.querySelector('#contractor-period-tabs'));
+      wireDashboardPage_contractorTabs(data);
+    });
+  });
 }
