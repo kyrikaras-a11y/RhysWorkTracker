@@ -46,7 +46,9 @@ function expMoney(n) {
 }
 
 function renderExpensesList(expenses, activeFilter) {
-  const filtered = activeFilter === 'All' ? expenses : expenses.filter(e => e['Category'] === activeFilter);
+  const expNum = e => parseInt(String(e['Expense ID'] || '').replace(/\D/g, ''), 10) || 0;
+  const newestFirst = (expenses || []).slice().sort((a, b) => (new Date(b['Date']) - new Date(a['Date'])) || (expNum(b) - expNum(a)));
+  const filtered = activeFilter === 'All' ? newestFirst : newestFirst.filter(e => e['Category'] === activeFilter);
   const tabs = ['All', ...EXPENSE_CATEGORIES].map(c =>
     `<button data-cat="${escapeHtml(c)}" class="${c === activeFilter ? 'active' : ''}">${escapeHtml(c)}</button>`
   ).join('');
@@ -208,7 +210,7 @@ async function showExpenseForm(expense) {
       </div>
       <div class="field-row">
         <div class="field"><label>Date</label><input name="date" type="date" value="${dateVal}" required /></div>
-        <div class="field"><label id="supplier-label">Supplier</label><input id="supplier-input" name="supplier" value="${escapeHtml(supplierInitial)}" autocomplete="off" /><datalist id="contractor-names">${(window._contractorNames || []).map(n => `<option value="${escapeHtml(n)}"></option>`).join('')}</datalist></div>
+        <div class="field"><label id="supplier-label">Supplier</label><input id="supplier-input" name="supplier" value="${escapeHtml(supplierInitial)}" autocomplete="off" /><datalist id="contractor-names">${(window._contractorNames || []).slice().sort((a, b) => a.localeCompare(b)).map(n => `<option value="${escapeHtml(n)}"></option>`).join('')}</datalist></div>
       </div>
       <div class="field"><label>Description</label><input name="description" value="${escapeHtml(expense ? expense['Description'] : '')}" /></div>
       <div class="field"><label>Link to Job (optional)</label><select name="jobId">${jobOptions}</select></div>
