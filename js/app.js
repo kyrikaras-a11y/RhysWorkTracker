@@ -58,6 +58,8 @@ const Router = {
 Router.register('customers', async () => {
   let customers = [];
   try { customers = await Api.get('getCustomers'); } catch (e) { /* not connected yet */ }
+  const custLabel = c => String(c['Customer Name'] || c['Business Name'] || '').trim().toLowerCase();
+  customers = customers.slice().sort((a, b) => custLabel(a).localeCompare(custLabel(b)));
   window._customersCache = customers;
 
   const rows = customers.map(c => `
