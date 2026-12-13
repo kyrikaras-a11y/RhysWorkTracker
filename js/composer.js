@@ -147,10 +147,7 @@ async function showComposer(initialType) {
 
     <div class="card">
       <h3>Line Items</h3>
-      <table class="li-table">
-        <thead><tr><th>Description</th><th>Qty</th><th>Price</th><th></th></tr></thead>
-        <tbody id="cp-lines"></tbody>
-      </table>
+      <div id="cp-lines"></div>
       <button class="btn btn-secondary btn-block" id="cp-add-line" type="button">+ Add Line Item</button>
       <div style="height:10px"></div>
       <div class="field">
@@ -225,18 +222,9 @@ async function showComposer(initialType) {
     }
   }
 
-  // ----- line items -----
-  function addLine(desc = '', qty = 1, price = '') {
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td><input class="cp-desc" placeholder="Description" value="${escapeHtml(desc)}" /></td>
-      <td style="width:60px"><input class="cp-qty" type="number" step="0.01" inputmode="decimal" value="${qty}" /></td>
-      <td style="width:90px"><input class="cp-price" type="number" step="0.01" inputmode="decimal" value="${price}" /></td>
-      <td style="width:34px"><button type="button" class="cp-remove">×</button></td>`;
-    $('cp-lines').appendChild(tr);
-    tr.querySelector('.cp-remove').addEventListener('click', () => { tr.remove(); recalc(); });
-    tr.querySelectorAll('input').forEach(i => i.addEventListener('input', recalc));
-    return tr;
+  // ----- line items (shared editor in lineitems.js) -----
+  function addLine(li) {
+    return addLineItemRow('cp-lines', li || { itemType: 'Labour' }, recalc);
   }
 
   function currentGstMode() {
@@ -244,10 +232,7 @@ async function showComposer(initialType) {
   }
 
   function recalc() {
-    let amount = 0;
-    document.querySelectorAll('#cp-lines tr').forEach(tr => {
-      amount += (parseFloat(tr.querySelector('.cp-qty').value) || 0) * (parseFloat(tr.querySelector('.cp-price').value) || 0);
-    });
+    const amount = sumLineItemAmounts('cp-lines');
     let sub, gst, total;
     if (currentGstMode() === 'inclusive') {
       total = Math.round(amount * 100) / 100;
@@ -295,15 +280,11 @@ async function showComposer(initialType) {
     }
     checkExistingJobWarning();
   });
-  $('cp-add-line').addEventListener('click', () => { addLine().querySelector('.cp-desc').focus(); });
+  $('cp-add-line').addEventListener('click', () => { addLine(); });
   document.querySelectorAll('input[name="cpGst"]').forEach(r => r.addEventListener('change', recalc));
 
   $('cp-save').addEventListener('click', async () => {
-    const lineItems = Array.from(document.querySelectorAll('#cp-lines tr')).map(tr => ({
-      description: tr.querySelector('.cp-desc').value.trim(),
-      quantity: tr.querySelector('.cp-qty').value,
-      unitPrice: tr.querySelector('.cp-price').value
-    })).filter(li => li.description !== '');
+    const lineItems = readLineItemRows('cp-lines');
 
     const payload = { type: state.type, scope: $('cp-scope').value, gstMode: currentGstMode(), lineItems };
 
