@@ -66,6 +66,30 @@ function renderContractorSection(c, period) {
   `;
 }
 
+function renderTaxEstimate(t) {
+  if (!t) return '';
+  const bal = (v) => v >= 0
+    ? `<span class="value negative" style="font-weight:800">${dbMoney(v)} to pay</span>`
+    : `<span class="value positive" style="font-weight:800">${dbMoney(Math.abs(v))} refund</span>`;
+  return `
+    <h3 style="margin-top:20px">Tax Estimate (FY to date)</h3>
+    <div class="card">
+      <div class="card-row"><span class="label">Income (ex GST)</span><span class="value">${dbMoney(t.incomeExGst)}</span></div>
+      <div class="card-row"><span class="label">minus Expenses (ex GST)</span><span class="value">${dbMoney(t.expensesExGst)}</span></div>
+      <div class="card-row" style="border-top:1px solid var(--border);margin-top:4px;padding-top:8px"><span class="label">Taxable profit so far</span><span class="value">${dbMoney(t.taxableSoFar)}</span></div>
+      <div class="card-row"><span class="label">Income tax</span><span class="value">${dbMoney(t.incomeTaxSoFar)}</span></div>
+      <div class="card-row"><span class="label">Medicare levy (2%)</span><span class="value">${dbMoney(t.medicareSoFar)}</span></div>
+      <div class="card-row"><span class="label">Tax already paid (PAYG)</span><span class="value">${dbMoney(t.taxPaid)}</span></div>
+      <div class="card-row" style="border-top:1px solid var(--border);margin-top:4px;padding-top:8px"><span class="label" style="font-weight:700">Estimated so far</span>${bal(t.balanceSoFar)}</div>
+    </div>
+    <div class="card">
+      <div class="card-row"><span class="label">If the year finishes at this pace</span>${bal(t.balanceProjected)}</div>
+      <p style="margin-top:6px">Based on ${t.monthsElapsed} month${t.monthsElapsed === 1 ? '' : 's'} so far: about ${dbMoney(t.taxableProjected)} taxable profit and ${dbMoney(t.taxProjected)} total tax for the year.</p>
+      <p style="margin-top:6px"><strong>Estimate only.</strong> Counts invoices by invoice date and expenses ex GST. Doesn't include other income, depreciation, home office or vehicle claims, HELP debt, or super. Set your PAYG amount in More → Settings. Check with your accountant.</p>
+    </div>
+  `;
+}
+
 function renderDashboard(data) {
   const netClass = data.profit.netFYTD >= 0 ? 'positive' : 'negative';
   const gstClass = data.gst.netPayable >= 0 ? 'negative' : 'positive';
@@ -143,6 +167,8 @@ function renderDashboard(data) {
     <div class="card"><canvas id="chart-income-expenses" height="200"></canvas></div>
     <div class="card"><canvas id="chart-profit-trend" height="200"></canvas></div>
     ${data.charts.expenseCategoryBreakdown.length ? `<div class="card"><h3>Expenses by Category (FYTD)</h3><canvas id="chart-expense-categories" height="240"></canvas></div>` : ''}
+
+    ${renderTaxEstimate(data.taxEstimate)}
   `;
 }
 
