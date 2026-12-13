@@ -158,6 +158,7 @@ function loadExpenseBootstrapCached() {
   const refresh = Api.get('getExpenseFormBootstrap').then(b => {
     window._expenseBootstrap = b;
     window._contractorNames = b.contractorNames || [];
+    if (typeof renderContractorChips === 'function') renderContractorChips();
     try { localStorage.setItem('tradesapp_expense_bootstrap', JSON.stringify(b)); } catch (e) {}
     return b;
   });
@@ -168,6 +169,24 @@ function loadExpenseBootstrapCached() {
     return Promise.resolve(cached);
   }
   return refresh;
+}
+
+/** Tap-to-fill suggestions of past contractor names (more reliable than a datalist on phones). */
+function renderContractorChips() {
+  const box = document.getElementById('contractor-chips');
+  const input = document.getElementById('supplier-input');
+  const cat = document.getElementById('expense-category');
+  if (!box || !input || !cat) return;
+  if (cat.value !== 'Labour & Contractors') { box.innerHTML = ''; return; }
+  const q = input.value.trim().toLowerCase();
+  const names = (window._contractorNames || []).slice().sort((a, b) => a.localeCompare(b))
+    .filter(n => n.toLowerCase() !== q && (!q || n.toLowerCase().includes(q)))
+    .slice(0, 12);
+  box.innerHTML = names.map(n => `<button type="button" class="chip" data-name="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join('');
+  box.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => {
+    input.value = b.dataset.name;
+    renderContractorChips();
+  }));
 }
 
 async function showExpenseForm(expense) {
@@ -210,7 +229,7 @@ async function showExpenseForm(expense) {
       </div>
       <div class="field-row">
         <div class="field"><label>Date</label><input name="date" type="date" value="${dateVal}" required /></div>
-        <div class="field"><label id="supplier-label">Supplier</label><input id="supplier-input" name="supplier" value="${escapeHtml(supplierInitial)}" autocomplete="off" /><datalist id="contractor-names">${(window._contractorNames || []).slice().sort((a, b) => a.localeCompare(b)).map(n => `<option value="${escapeHtml(n)}"></option>`).join('')}</datalist></div>
+        <div class="field"><label id="supplier-label">Supplier</label><input id="supplier-input" name="supplier" value="${escapeHtml(supplierInitial)}" autocomplete="off" /><datalist id="contractor-names">${(window._contractorNames || []).slice().sort((a, b) => a.localeCompare(b)).map(n => `<option value="${escapeHtml(n)}"></option>`).join('')}</datalist><div id="contractor-chips" class="chip-row"></div></div>
       </div>
       <div class="field"><label>Description</label><input name="description" value="${escapeHtml(expense ? expense['Description'] : '')}" /></div>
       <div class="field"><label>Link to Job (optional)</label><select name="jobId">${jobOptions}</select></div>
@@ -295,7 +314,9 @@ async function showExpenseForm(expense) {
     document.getElementById('supplier-label').textContent = isLabour ? 'Contractor name' : 'Supplier';
     const inp = document.getElementById('supplier-input');
     if (isLabour) inp.setAttribute('list', 'contractor-names'); else inp.removeAttribute('list');
+    renderContractorChips();
   }
+  document.getElementById('supplier-input').addEventListener('input', renderContractorChips);
   syncSupplierLabel();
   document.getElementById('expense-category').addEventListener('change', (e) => {
     syncSupplierLabel();
