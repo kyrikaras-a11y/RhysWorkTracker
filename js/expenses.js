@@ -158,7 +158,7 @@ function loadExpenseBootstrapCached() {
   const refresh = Api.get('getExpenseFormBootstrap').then(b => {
     window._expenseBootstrap = b;
     window._contractorNames = b.contractorNames || [];
-    if (typeof renderContractorChips === 'function') renderContractorChips();
+    if (typeof renderSupplierSelect === 'function') renderSupplierSelect();
     try { localStorage.setItem('tradesapp_expense_bootstrap', JSON.stringify(b)); } catch (e) {}
     return b;
   });
@@ -171,22 +171,45 @@ function loadExpenseBootstrapCached() {
   return refresh;
 }
 
-/** Tap-to-fill suggestions of past contractor names (more reliable than a datalist on phones). */
-function renderContractorChips() {
-  const box = document.getElementById('contractor-chips');
+/**
+ * Supplier dropdown: lists suppliers previously used in the SELECTED category
+ * (A-Z). Choose one, or pick "+ New supplier" to type a new name. With no
+ * history yet for a category it's just a text box.
+ */
+function renderSupplierSelect() {
+  const sel = document.getElementById('supplier-select');
   const input = document.getElementById('supplier-input');
   const cat = document.getElementById('expense-category');
-  if (!box || !input || !cat) return;
-  if (cat.value !== 'Labour & Contractors') { box.innerHTML = ''; return; }
-  const q = input.value.trim().toLowerCase();
-  const names = (window._contractorNames || []).slice().sort((a, b) => a.localeCompare(b))
-    .filter(n => n.toLowerCase() !== q && (!q || n.toLowerCase().includes(q)))
-    .slice(0, 12);
-  box.innerHTML = names.map(n => `<button type="button" class="chip" data-name="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join('');
-  box.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => {
-    input.value = b.dataset.name;
-    renderContractorChips();
-  }));
+  if (!sel || !input || !cat) return;
+  const boot = window._expenseBootstrap || {};
+  const names = ((boot.suppliersByCategory || {})[cat.value] || []).slice()
+    .sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1);
+  if (!names.length) {
+    sel.style.display = 'none';
+    input.style.display = '';
+    input.placeholder = '';
+    return;
+  }
+  const current = input.value.trim();
+  const match = names.find(n => n.toLowerCase() === current.toLowerCase());
+  const noun = cat.value === 'Labour & Contractors' ? 'contractor' : 'supplier';
+  sel.innerHTML = `<option value="">— Choose ${noun} —</option>` +
+    names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('') +
+    `<option value="__new__">+ New ${noun}…</option>`;
+  sel.style.display = '';
+  if (match) { sel.value = match; input.value = match; input.style.display = 'none'; }
+  else if (current) { sel.value = '__new__'; input.style.display = ''; }
+  else { sel.value = ''; input.style.display = 'none'; }
+  input.placeholder = `Type new ${noun} name`;
+}
+
+function wireSupplierSelect() {
+  const sel = document.getElementById('supplier-select');
+  const input = document.getElementById('supplier-input');
+  sel.addEventListener('change', () => {
+    if (sel.value === '__new__') { input.value = ''; input.style.display = ''; input.focus(); }
+    else { input.value = sel.value; input.style.display = 'none'; }
+  });
 }
 
 async function showExpenseForm(expense) {
@@ -213,6 +236,8 @@ async function showExpenseForm(expense) {
       if (prof) supplierInitial = prof['Name'] || '';
     }
   }
+  // An existing expense with no GST on a real amount is GST free
+  const isGstFree = !!expense && (parseFloat(expense['Total Amount']) || 0) > 0 && (parseFloat(expense['GST Amount']) || 0) === 0;
   const dateVal = expense ? formatDateForInput(expense['Date']) : formatDateForInput(new Date());
 
   document.getElementById('page-container').innerHTML = `
@@ -229,7 +254,7 @@ async function showExpenseForm(expense) {
       </div>
       <div class="field-row">
         <div class="field"><label>Date</label><input name="date" type="date" value="${dateVal}" required /></div>
-        <div class="field"><label id="supplier-label">Supplier</label><input id="supplier-input" name="supplier" value="${escapeHtml(supplierInitial)}" autocomplete="off" /><datalist id="contractor-names">${(window._contractorNames || []).slice().sort((a, b) => a.localeCompare(b)).map(n => `<option value="${escapeHtml(n)}"></option>`).join('')}</datalist><div id="contractor-chips" class="chip-row"></div></div>
+        <div class="field" id="supplier-field"><label id="supplier-label">Supplier</label><select id="supplier-select"></select><input id="supplier-input" name="supplier" value="${escapeHtml(supplierInitial)}" autocomplete="off" placeholder="Type new name" style="margin-top:6px" /></div>
       </div>
       <div class="field"><label>Description</label><input name="description" value="${escapeHtml(expense ? expense['Description'] : '')}" /></div>
       <div class="field"><label>Link to Job (optional)</label><select name="jobId">${jobOptions}</select></div>
@@ -238,10 +263,13 @@ async function showExpenseForm(expense) {
         <label>Amount is</label>
         <div style="display:flex;gap:16px;padding:4px 0">
           <label style="display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer">
-            <input type="radio" name="gstMode" value="exclusive" id="gst-mode-exclusive" checked /> Excl. GST
+            <input type="radio" name="gstMode" value="exclusive" id="gst-mode-exclusive" ${isGstFree ? '' : 'checked'} /> Excl. GST
           </label>
           <label style="display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer">
             <input type="radio" name="gstMode" value="inclusive" id="gst-mode-inclusive" /> Incl. GST
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer">
+            <input type="radio" name="gstMode" value="free" id="gst-mode-free" ${isGstFree ? 'checked' : ''} /> GST free
           </label>
         </div>
       </div>
@@ -284,13 +312,17 @@ async function showExpenseForm(expense) {
   const amountInput = document.getElementById('exp-amount');
   const amountLabel = document.getElementById('exp-amount-label');
   function currentGstMode() {
+    if (document.getElementById('gst-mode-free').checked) return 'free';
     return document.getElementById('gst-mode-inclusive').checked ? 'inclusive' : 'exclusive';
   }
   function updateAmountPreview() {
     const amt = parseFloat(amountInput.value) || 0;
     const mode = currentGstMode();
     let exGst, gst, total;
-    if (mode === 'inclusive') {
+    if (mode === 'free') {
+      exGst = amt; gst = 0; total = amt;
+      amountLabel.textContent = 'Amount - GST free ($)';
+    } else if (mode === 'inclusive') {
       exGst = Math.round((amt / (1 + gstRate)) * 100) / 100;
       gst = Math.round((amt - exGst) * 100) / 100;
       total = amt;
@@ -307,18 +339,21 @@ async function showExpenseForm(expense) {
   amountInput.addEventListener('input', updateAmountPreview);
   document.getElementById('gst-mode-exclusive').addEventListener('change', updateAmountPreview);
   document.getElementById('gst-mode-inclusive').addEventListener('change', updateAmountPreview);
+  document.getElementById('gst-mode-free').addEventListener('change', updateAmountPreview);
   updateAmountPreview();
 
   function syncSupplierLabel() {
     const isLabour = document.getElementById('expense-category').value === 'Labour & Contractors';
     document.getElementById('supplier-label').textContent = isLabour ? 'Contractor name' : 'Supplier';
     const inp = document.getElementById('supplier-input');
-    if (isLabour) inp.setAttribute('list', 'contractor-names'); else inp.removeAttribute('list');
-    renderContractorChips();
+    renderSupplierSelect();
   }
-  document.getElementById('supplier-input').addEventListener('input', renderContractorChips);
+  wireSupplierSelect();
   syncSupplierLabel();
   document.getElementById('expense-category').addEventListener('change', (e) => {
+    // a supplier picked from the old category's list doesn't carry over
+    const ss = document.getElementById('supplier-select');
+    if (ss.style.display !== 'none' && ss.value !== '__new__') document.getElementById('supplier-input').value = '';
     syncSupplierLabel();
     document.getElementById('category-extra-fields').innerHTML = categoryExtraFieldsHtml(e.target.value, expense, contractors);
   });
@@ -375,6 +410,12 @@ async function showExpenseForm(expense) {
         const rec = await Api.post('createExpense', data);
         savedId = rec['Expense ID'];
         Toast.show('Expense saved');
+      }
+      if (data.supplier && window._expenseBootstrap) {
+        const m = (window._expenseBootstrap.suppliersByCategory = window._expenseBootstrap.suppliersByCategory || {});
+        const list = (m[data.category] = m[data.category] || []);
+        if (!list.some(n => n.toLowerCase() === data.supplier.trim().toLowerCase())) list.push(data.supplier.trim());
+        try { localStorage.setItem('tradesapp_expense_bootstrap', JSON.stringify(window._expenseBootstrap)); } catch (e) {}
       }
       if (data.category === 'Labour & Contractors' && data.contractorName) {
         window._contractorNames = [data.contractorName, ...(window._contractorNames || []).filter(n => n.toLowerCase() !== data.contractorName.toLowerCase())];
