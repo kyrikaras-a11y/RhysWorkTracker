@@ -1,4 +1,4 @@
-const CACHE_NAME = 'trades-app-shell-v28';
+const CACHE_NAME = 'trades-app-shell-v29';
 const APP_SHELL = [
   './',
   './index.html',
@@ -7,10 +7,8 @@ const APP_SHELL = [
   './js/app.js',
   './js/api.js',
   './js/jobs.js',
-  './js/timesheets.js',
+  './js/composer.js',
   './js/expenses.js',
-  './js/contractors.js',
-  './js/assets.js',
   './js/gst.js',
   './js/dashboard.js',
   './js/eofy.js',
