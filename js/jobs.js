@@ -87,7 +87,7 @@ function wireJobsListPage() {
     item.addEventListener('click', () => showJobDetail(item.dataset.jobId));
   });
   const fab = document.getElementById('add-job-fab');
-  if (fab) fab.addEventListener('click', showAddJobForm);
+  if (fab) fab.addEventListener('click', () => showComposer('invoice'));
 }
 
 // ---------- Add job form ----------
@@ -145,6 +145,15 @@ async function showAddJobForm() {
 
 // ---------- Job detail ----------
 
+/** Render a job we already have (e.g. the result of a save) with no extra fetch. */
+function renderJobInPlace(job) {
+  window._jobsCache = null;
+  const container = document.getElementById('page-container');
+  container.innerHTML = renderJobDetail(job);
+  wireJobDetail(job);
+  window.scrollTo(0, 0);
+}
+
 async function showJobDetail(jobId) {
   const container = document.getElementById('page-container');
   container.innerHTML = '<div class="spinner"></div>';
@@ -159,8 +168,6 @@ async function showJobDetail(jobId) {
   wireJobDetail(job);
 
   const pendingLines = [
-    ...(window._pendingTimesheetLines || []),
-    ...(window._pendingExpenseLines || []),
     ...(window._pendingQuoteLines || [])
   ];
   if (pendingLines.length) {
@@ -181,8 +188,6 @@ async function showJobDetail(jobId) {
       wireLineItemRemoveButtons();
       Toast.show(`${pendingLines.length} line(s) added — review and hit Save Line Items`);
     }
-    window._pendingTimesheetLines = null;
-    window._pendingExpenseLines = null;
     window._pendingQuoteLines = null;
   }
 }
@@ -237,6 +242,10 @@ function renderJobDetail(job) {
         <div class="card-row"><span class="label">Valid Until</span><span class="value">${formatDate(job['Quote Expiry Date'])}</span></div>
         <div class="card-row"><span class="label">Status</span><span class="badge ${quoteBadgeClass(job['Quote Status'])}">${escapeHtml(job['Quote Status'] || 'Draft')}</span></div>
 
+        <div class="field" style="margin-top:12px">
+          <label>Scope of Work <span style="font-weight:400;text-transform:none">— prints on the quote</span></label>
+          <textarea id="quote-scope" rows="4" placeholder="Describe the work being quoted">${escapeHtml(job['Quote Scope'] || '')}</textarea>
+        </div>
         <table class="li-table" id="quote-line-items-table" style="margin-top:12px">
           <thead><tr><th>Description</th><th>Qty</th><th>Price</th><th></th></tr></thead>
           <tbody id="quote-line-items-body">${quoteLineItemRows}</tbody>
@@ -254,7 +263,7 @@ function renderJobDetail(job) {
             </label>
           </div>
         </div>
-        <button class="btn btn-primary btn-block" id="save-quote-line-items-btn" type="button">Save Line Items</button>
+        <button class="btn btn-primary btn-block" id="save-quote-line-items-btn" type="button">Save</button>
 
         <div style="margin-top:14px">
           <div class="summary-line"><span>Subtotal</span><span>${money(job['Quote Subtotal'])}</span></div>
@@ -314,15 +323,16 @@ function renderJobDetail(job) {
         <div class="card-row"><span class="label">Due Date</span><span class="value">${formatDate(job['Due Date'])}</span></div>
         <div class="card-row"><span class="label">Payment Status</span><span class="badge ${paymentBadgeClass(job['Payment Status'])}">${escapeHtml(job['Payment Status'] || 'Draft')}</span></div>
 
+        <div class="field" style="margin-top:12px">
+          <label>Scope of Work <span style="font-weight:400;text-transform:none">— prints on the invoice</span></label>
+          <textarea id="invoice-scope" rows="4" placeholder="Describe the work completed">${escapeHtml(job['Invoice Scope'] || '')}</textarea>
+        </div>
         <table class="li-table" id="line-items-table" style="margin-top:12px">
           <thead><tr><th>Description</th><th>Qty</th><th>Price</th><th></th></tr></thead>
           <tbody id="line-items-body">${lineItemRows}</tbody>
         </table>
         <button class="btn btn-secondary btn-block" id="add-line-item-btn" type="button">+ Add Line Item</button>
         <div style="height:10px"></div>
-        <button class="btn btn-secondary btn-block" id="add-from-timesheets-btn" type="button">🕒 Add from Timesheets</button>
-        <div style="height:10px"></div>
-        <button class="btn btn-secondary btn-block" id="add-from-expenses-btn" type="button">📦 Add from Expenses</button>
         ${(job['Quote Subtotal'] || job['Quote Amount']) ? `
         <div style="height:10px"></div>
         <button class="btn btn-secondary btn-block" id="add-quote-total-btn" type="button">💰 Add Quote Amount as Line Item</button>
@@ -339,7 +349,7 @@ function renderJobDetail(job) {
             </label>
           </div>
         </div>
-        <button class="btn btn-primary btn-block" id="save-line-items-btn" type="button">Save Line Items</button>
+        <button class="btn btn-primary btn-block" id="save-line-items-btn" type="button">Save</button>
 
         <div style="margin-top:14px">
           <div class="summary-line"><span>Subtotal</span><span>${money(job['Subtotal'])}</span></div>
@@ -399,9 +409,9 @@ function wireJobDetail(job) {
   if (genQuoteBtn) {
     genQuoteBtn.addEventListener('click', async () => {
       try {
-        await Api.post('generateQuote', { jobId: job['Job ID'] });
+        const updated = await Api.post('generateQuote', { jobId: job['Job ID'] });
         Toast.show('Quote generated');
-        showJobDetail(job['Job ID']);
+        renderJobInPlace(updated);
       } catch (err) {
         Toast.show('Error: ' + err.message);
       }
@@ -436,9 +446,9 @@ function wireJobDetail(job) {
       })).filter(li => li.description.trim() !== '');
       const gstMode = document.getElementById('quote-gst-inclusive').checked ? 'inclusive' : 'exclusive';
       try {
-        await Api.post('saveQuoteLineItems', { jobId: job['Job ID'], lineItems, gstMode });
-        Toast.show('Quote line items saved');
-        showJobDetail(job['Job ID']);
+        const updated = await Api.post('saveQuoteLineItems', { jobId: job['Job ID'], lineItems, gstMode, scope: document.getElementById('quote-scope').value });
+        Toast.show('Quote saved');
+        renderJobInPlace(updated);
       } catch (err) {
         Toast.show('Error: ' + err.message);
       }
@@ -515,9 +525,9 @@ function wireJobDetail(job) {
   if (genInvoiceBtn) {
     genInvoiceBtn.addEventListener('click', async () => {
       try {
-        await Api.post('generateInvoice', { jobId: job['Job ID'] });
+        const updated = await Api.post('generateInvoice', { jobId: job['Job ID'] });
         Toast.show('Invoice generated');
-        showJobDetail(job['Job ID']);
+        renderJobInPlace(updated);
       } catch (err) {
         Toast.show('Error: ' + err.message);
       }
@@ -563,16 +573,6 @@ function wireJobDetail(job) {
     wireLineItemRemoveButtons();
   }
 
-  const addFromTimesheetsBtn = document.getElementById('add-from-timesheets-btn');
-  if (addFromTimesheetsBtn) {
-    addFromTimesheetsBtn.addEventListener('click', () => showTimesheetPickerForInvoice(job['Job ID']));
-  }
-
-  const addFromExpensesBtn = document.getElementById('add-from-expenses-btn');
-  if (addFromExpensesBtn) {
-    addFromExpensesBtn.addEventListener('click', () => showExpensePickerForInvoice(job['Job ID']));
-  }
-
   const saveLineItemsBtn = document.getElementById('save-line-items-btn');
   if (saveLineItemsBtn) {
     saveLineItemsBtn.addEventListener('click', async () => {
@@ -586,9 +586,9 @@ function wireJobDetail(job) {
       })).filter(li => li.description.trim() !== '');
       const gstMode = document.getElementById('invoice-gst-inclusive').checked ? 'inclusive' : 'exclusive';
       try {
-        await Api.post('saveLineItems', { jobId: job['Job ID'], lineItems, gstMode });
-        Toast.show('Line items saved');
-        showJobDetail(job['Job ID']);
+        const updated = await Api.post('saveLineItems', { jobId: job['Job ID'], lineItems, gstMode, scope: document.getElementById('invoice-scope').value });
+        Toast.show('Invoice saved');
+        renderJobInPlace(updated);
       } catch (err) {
         Toast.show('Error: ' + err.message);
       }
@@ -613,14 +613,14 @@ function wireJobDetail(job) {
   if (recordPaymentBtn) {
     recordPaymentBtn.addEventListener('click', async () => {
       try {
-        await Api.post('recordPayment', {
+        const updated = await Api.post('recordPayment', {
           jobId: job['Job ID'],
           amountPaid: document.getElementById('amount-paid').value,
           paymentMethod: document.getElementById('payment-method').value,
           paymentReference: document.getElementById('payment-reference').value
         });
         Toast.show('Payment recorded');
-        showJobDetail(job['Job ID']);
+        renderJobInPlace(updated);
       } catch (err) {
         Toast.show('Error: ' + err.message);
       }
@@ -633,14 +633,14 @@ function wireJobDetail(job) {
       markPaidFullBtn.disabled = true;
       markPaidFullBtn.textContent = 'Marking as paid...';
       try {
-        await Api.post('recordPayment', {
+        const updated = await Api.post('recordPayment', {
           jobId: job['Job ID'],
           amountPaid: job['Total Amount'],
           paymentMethod: document.getElementById('payment-method').value,
           paymentReference: document.getElementById('payment-reference').value
         });
         Toast.show('Marked as paid in full');
-        showJobDetail(job['Job ID']);
+        renderJobInPlace(updated);
       } catch (err) {
         Toast.show('Error: ' + err.message);
         markPaidFullBtn.disabled = false;
