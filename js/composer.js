@@ -39,11 +39,9 @@ Router.register('new', async () => {
     <h1>Create New</h1>
     <div class="card" id="new-invoice-card" style="cursor:pointer">
       <div class="card-row"><span class="label" style="font-size:1.05rem;font-weight:700">🧾 New Invoice</span><span>→</span></div>
-      <p style="margin-top:4px">Pick or add the customer and job, write the scope, add line items — all on one screen.</p>
     </div>
     <div class="card" id="new-quote-card" style="cursor:pointer">
       <div class="card-row"><span class="label" style="font-size:1.05rem;font-weight:700">📝 New Quote</span><span>→</span></div>
-      <p style="margin-top:4px">Same one-screen flow for quotes.</p>
     </div>
     <div class="card" id="new-expense-card" style="cursor:pointer">
       <div class="card-row"><span class="label" style="font-size:1.05rem;font-weight:700">💸 New Expense</span><span>→</span></div>
