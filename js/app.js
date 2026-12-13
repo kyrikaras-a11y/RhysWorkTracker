@@ -202,16 +202,36 @@ function stubPage(title, stage) {
   `;
 }
 Router.register('jobs', async () => {
+  // Show the last-known list instantly, then refresh quietly in the background.
+  let cached = window._jobsCache;
+  if (!cached) {
+    try { cached = JSON.parse(localStorage.getItem('tradesapp_jobs_cache') || 'null'); } catch (e) { cached = null; }
+  }
+  const refresh = Api.get('getJobs').then(jobs => {
+    window._jobsCache = jobs;
+    try { localStorage.setItem('tradesapp_jobs_cache', JSON.stringify(jobs)); } catch (e) {}
+    return jobs;
+  });
+  if (cached) {
+    window._jobsCache = cached;
+    refresh.then(() => {
+      const list = document.getElementById('job-list');
+      const search = document.getElementById('job-search');
+      if (list && search && !search.value) {
+        const activeTab = document.querySelector('#job-status-tabs button.active');
+        document.getElementById('page-container').innerHTML = renderJobsList(window._jobsCache, activeTab ? activeTab.dataset.status : 'All');
+        wireJobsListPage();
+      }
+    }).catch(() => {});
+    return renderJobsList(cached, 'All');
+  }
   let jobs = [];
-  try { jobs = await Api.get('getJobs'); } catch (e) {}
-  window._jobsCache = jobs;
+  try { jobs = await refresh; } catch (e) {}
   return renderJobsList(jobs, 'All');
 });
 Router.register('more', async () => `
   <h1>More</h1>
   <div class="card" onclick="navigateAndWire('settings')"><div class="card-row"><span class="label">⚙️ Settings (connect your Apps Script)</span><span>→</span></div></div>
-  <div class="card" onclick="navigateAndWire('contractors')"><div class="card-row"><span class="label">🧑‍🔧 Contractors</span><span>→</span></div></div>
-  <div class="card" onclick="navigateAndWire('assets')"><div class="card-row"><span class="label">🧰 Assets Register</span><span>→</span></div></div>
   <div class="card" onclick="navigateAndWire('gst')"><div class="card-row"><span class="label">📋 GST Summary</span><span>→</span></div></div>
   <div class="card" onclick="navigateAndWire('eofy')"><div class="card-row"><span class="label">📑 EOFY Reports</span><span>→</span></div></div>
 `);
@@ -343,6 +363,12 @@ function jobDropdownLabel(j) {
   return `${j['Customer Name']} — ${j['Job ID']}${truncated ? ' (' + truncated + ')' : ''}`;
 }
 
+function formatDateForInput(val) {
+  const d = new Date(val);
+  if (isNaN(d)) return '';
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (m) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -355,10 +381,8 @@ async function navigateAndWire(route) {
   if (route === 'customers') wireCustomerPage();
   if (route === 'settings') wireSettingsPage();
   if (route === 'jobs') wireJobsListPage();
-  if (route === 'timesheets') wireTimesheetsPage();
+  if (route === 'new') wireNewPage();
   if (route === 'expenses') wireExpensesPage();
-  if (route === 'contractors') wireContractorsPage();
-  if (route === 'assets') wireAssetsPage();
   if (route === 'gst') wireGstPage();
   if (route === 'dashboard') wireDashboardPage();
   if (route === 'eofy') wireEofyPage();
