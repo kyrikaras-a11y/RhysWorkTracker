@@ -171,22 +171,10 @@ async function showJobDetail(jobId) {
     ...(window._pendingQuoteLines || [])
   ];
   if (pendingLines.length) {
-    const tbody = document.getElementById('line-items-body');
-    if (tbody) {
-      pendingLines.forEach(line => {
-        const row = document.createElement('tr');
-        row.dataset.sourceType = line.sourceType || '';
-        row.dataset.sourceId = line.sourceId || '';
-        row.innerHTML = `
-          <td><input class="li-desc" value="${escapeHtml(line.description)}" /></td>
-          <td style="width:60px"><input class="li-qty" type="number" step="0.01" value="${line.quantity}" /></td>
-          <td style="width:90px"><input class="li-price" type="number" step="0.01" value="${line.unitPrice}" /></td>
-          <td style="width:34px"><button type="button" class="li-remove">×</button></td>
-        `;
-        tbody.appendChild(row);
-      });
-      wireLineItemRemoveButtons();
-      Toast.show(`${pendingLines.length} line(s) added — review and hit Save Line Items`);
+    const host = document.getElementById('line-items-body');
+    if (host) {
+      pendingLines.forEach(line => addLineItemRow('line-items-body', line));
+      Toast.show(`${pendingLines.length} line(s) added — review and hit Save`);
     }
     window._pendingQuoteLines = null;
   }
@@ -198,23 +186,8 @@ function renderJobDetail(job) {
   const lineItems = job._lineItems || [];
   const quoteLineItems = job._quoteLineItems || [];
 
-  const lineItemRows = lineItems.map((li, i) => `
-    <tr data-index="${i}" data-source-type="${escapeHtml(li['Source Type'] || '')}" data-source-id="${escapeHtml(li['Source ID'] || '')}">
-      <td><input class="li-desc" value="${escapeHtml(li['Description'] || '')}" placeholder="Description" /></td>
-      <td style="width:60px"><input class="li-qty" type="number" step="0.01" value="${li['Quantity'] || 1}" /></td>
-      <td style="width:90px"><input class="li-price" type="number" step="0.01" value="${li['Unit Price'] || 0}" /></td>
-      <td style="width:34px"><button type="button" class="li-remove">×</button></td>
-    </tr>
-  `).join('');
-
-  const quoteLineItemRows = quoteLineItems.map((li, i) => `
-    <tr data-index="${i}">
-      <td><input class="qli-desc" value="${escapeHtml(li['Description'] || '')}" placeholder="Description" /></td>
-      <td style="width:60px"><input class="qli-qty" type="number" step="0.01" value="${li['Quantity'] || 1}" /></td>
-      <td style="width:90px"><input class="qli-price" type="number" step="0.01" value="${li['Unit Price'] || 0}" /></td>
-      <td style="width:34px"><button type="button" class="qli-remove">×</button></td>
-    </tr>
-  `).join('');
+  const lineItemRows = lineItems.map(li => lineItemCardHtml(liFromSheet(li))).join('');
+  const quoteLineItemRows = quoteLineItems.map(li => lineItemCardHtml(liFromSheet(li))).join('');
 
   return `
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
@@ -246,10 +219,7 @@ function renderJobDetail(job) {
           <label>Scope of Work <span style="font-weight:400;text-transform:none">— prints on the quote</span></label>
           <textarea id="quote-scope" rows="4" placeholder="Describe the work being quoted">${escapeHtml(job['Quote Scope'] || '')}</textarea>
         </div>
-        <table class="li-table" id="quote-line-items-table" style="margin-top:12px">
-          <thead><tr><th>Description</th><th>Qty</th><th>Price</th><th></th></tr></thead>
-          <tbody id="quote-line-items-body">${quoteLineItemRows}</tbody>
-        </table>
+        <div id="quote-line-items-body" style="margin-top:12px">${quoteLineItemRows}</div>
         <button class="btn btn-secondary btn-block" id="add-quote-line-item-btn" type="button">+ Add Line Item</button>
         <div style="height:10px"></div>
         <div class="field">
@@ -327,10 +297,7 @@ function renderJobDetail(job) {
           <label>Scope of Work <span style="font-weight:400;text-transform:none">— prints on the invoice</span></label>
           <textarea id="invoice-scope" rows="4" placeholder="Describe the work completed">${escapeHtml(job['Invoice Scope'] || '')}</textarea>
         </div>
-        <table class="li-table" id="line-items-table" style="margin-top:12px">
-          <thead><tr><th>Description</th><th>Qty</th><th>Price</th><th></th></tr></thead>
-          <tbody id="line-items-body">${lineItemRows}</tbody>
-        </table>
+        <div id="line-items-body" style="margin-top:12px">${lineItemRows}</div>
         <button class="btn btn-secondary btn-block" id="add-line-item-btn" type="button">+ Add Line Item</button>
         <div style="height:10px"></div>
         ${(job['Quote Subtotal'] || job['Quote Amount']) ? `
@@ -420,30 +387,14 @@ function wireJobDetail(job) {
 
   const addQuoteLineItemBtn = document.getElementById('add-quote-line-item-btn');
   if (addQuoteLineItemBtn) {
-    addQuoteLineItemBtn.addEventListener('click', () => {
-      const tbody = document.getElementById('quote-line-items-body');
-      const row = document.createElement('tr');
-      row.innerHTML = `
-        <td><input class="qli-desc" placeholder="Description" /></td>
-        <td style="width:60px"><input class="qli-qty" type="number" step="0.01" value="1" /></td>
-        <td style="width:90px"><input class="qli-price" type="number" step="0.01" value="0" /></td>
-        <td style="width:34px"><button type="button" class="qli-remove">×</button></td>
-      `;
-      tbody.appendChild(row);
-      wireQuoteLineItemRemoveButtons();
-    });
-    wireQuoteLineItemRemoveButtons();
+    addQuoteLineItemBtn.addEventListener('click', () => addLineItemRow('quote-line-items-body', { itemType: 'Labour' }));
+    document.querySelectorAll('#quote-line-items-body .li-card').forEach(wireExistingCard);
   }
 
   const saveQuoteLineItemsBtn = document.getElementById('save-quote-line-items-btn');
   if (saveQuoteLineItemsBtn) {
     saveQuoteLineItemsBtn.addEventListener('click', async () => {
-      const rows = document.querySelectorAll('#quote-line-items-body tr');
-      const lineItems = Array.from(rows).map(row => ({
-        description: row.querySelector('.qli-desc').value,
-        quantity: row.querySelector('.qli-qty').value,
-        unitPrice: row.querySelector('.qli-price').value
-      })).filter(li => li.description.trim() !== '');
+      const lineItems = readLineItemRows('quote-line-items-body');
       const gstMode = document.getElementById('quote-gst-inclusive').checked ? 'inclusive' : 'exclusive';
       try {
         const updated = await Api.post('saveQuoteLineItems', { jobId: job['Job ID'], lineItems, gstMode, scope: document.getElementById('quote-scope').value });
@@ -493,9 +444,7 @@ function wireJobDetail(job) {
   const copyQuoteToInvoiceBtn = document.getElementById('copy-quote-to-invoice-btn');
   if (copyQuoteToInvoiceBtn) {
     copyQuoteToInvoiceBtn.addEventListener('click', () => {
-      const quoteLines = (job._quoteLineItems || []).map(li => ({
-        description: li['Description'], quantity: li['Quantity'], unitPrice: li['Unit Price']
-      }));
+      const quoteLines = (job._quoteLineItems || []).map(liFromSheet);
       if (!quoteLines.length) { Toast.show('No quote line items to copy'); return; }
       window._pendingQuoteLines = quoteLines;
       if (job['Invoice Number']) {
@@ -558,32 +507,14 @@ function wireJobDetail(job) {
 
   const addLineItemBtn = document.getElementById('add-line-item-btn');
   if (addLineItemBtn) {
-    addLineItemBtn.addEventListener('click', () => {
-      const tbody = document.getElementById('line-items-body');
-      const row = document.createElement('tr');
-      row.innerHTML = `
-        <td><input class="li-desc" placeholder="Description" /></td>
-        <td style="width:60px"><input class="li-qty" type="number" step="0.01" value="1" /></td>
-        <td style="width:90px"><input class="li-price" type="number" step="0.01" value="0" /></td>
-        <td style="width:34px"><button type="button" class="li-remove">×</button></td>
-      `;
-      tbody.appendChild(row);
-      wireLineItemRemoveButtons();
-    });
-    wireLineItemRemoveButtons();
+    addLineItemBtn.addEventListener('click', () => addLineItemRow('line-items-body', { itemType: 'Labour' }));
+    document.querySelectorAll('#line-items-body .li-card').forEach(wireExistingCard);
   }
 
   const saveLineItemsBtn = document.getElementById('save-line-items-btn');
   if (saveLineItemsBtn) {
     saveLineItemsBtn.addEventListener('click', async () => {
-      const rows = document.querySelectorAll('#line-items-body tr');
-      const lineItems = Array.from(rows).map(row => ({
-        description: row.querySelector('.li-desc').value,
-        quantity: row.querySelector('.li-qty').value,
-        unitPrice: row.querySelector('.li-price').value,
-        sourceType: row.dataset.sourceType || '',
-        sourceId: row.dataset.sourceId || ''
-      })).filter(li => li.description.trim() !== '');
+      const lineItems = readLineItemRows('line-items-body');
       const gstMode = document.getElementById('invoice-gst-inclusive').checked ? 'inclusive' : 'exclusive';
       try {
         const updated = await Api.post('saveLineItems', { jobId: job['Job ID'], lineItems, gstMode, scope: document.getElementById('invoice-scope').value });
@@ -601,9 +532,9 @@ function wireJobDetail(job) {
       const amount = parseFloat(job['Quote Subtotal']) || parseFloat(job['Quote Amount']) || 0;
       if (!amount) { Toast.show('No quote amount to add'); return; }
       window._pendingQuoteLines = [{
+        itemType: 'Custom',
         description: job['Job Description'] || 'Quoted work',
-        quantity: 1,
-        unitPrice: amount
+        amount: amount
       }];
       showJobDetail(job['Job ID']);
     });
@@ -721,16 +652,11 @@ async function showEmailQuoteForm(job) {
   });
 }
 
-function wireLineItemRemoveButtons() {
-  document.querySelectorAll('.li-remove').forEach(btn => {
-    btn.onclick = () => btn.closest('tr').remove();
-  });
-}
-
-function wireQuoteLineItemRemoveButtons() {
-  document.querySelectorAll('.qli-remove').forEach(btn => {
-    btn.onclick = () => btn.closest('tr').remove();
-  });
+/** Hook up remove / type-change on cards that were rendered server-side in the job HTML. */
+function wireExistingCard(card) {
+  liSyncCard(card);
+  card.querySelector('.li-type').addEventListener('change', () => liSyncCard(card));
+  card.querySelector('.li-remove').addEventListener('click', () => card.remove());
 }
 
 // ---------- Email invoice ----------
