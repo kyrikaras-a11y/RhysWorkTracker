@@ -370,3 +370,11 @@ p { margin: 0 0 8px; color: var(--text-muted); }
   transition: opacity 0.2s ease;
 }
 .toast.show { opacity: 1; }
+
+/* ---------- Line item cards (dates / type / hours / amount) ---------- */
+.li-card { border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 10px; background: var(--surface-alt); }
+.li-card-top { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.li-card-top .li-type { flex: 1; font-weight: 700; }
+.li-card .li-remove { width: 40px; height: 40px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-size: 1.3rem; line-height: 1; cursor: pointer; flex-shrink: 0; }
+.li-card .field { margin-bottom: 8px; }
+.li-card .li-opt { font-weight: 400; text-transform: none; opacity: .7; }
