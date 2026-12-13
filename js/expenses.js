@@ -12,9 +12,31 @@ const EXPENSE_CATEGORIES = [
 ];
 
 Router.register('expenses', async () => {
+  // last-known list shows instantly; fresh data swaps in quietly
+  let cached = window._expensesCache;
+  if (!cached) {
+    try { cached = JSON.parse(localStorage.getItem('tradesapp_expenses_cache') || 'null'); } catch (e) { cached = null; }
+  }
+  const refresh = Api.get('getExpenses').then(list => {
+    window._expensesCache = list;
+    try { localStorage.setItem('tradesapp_expenses_cache', JSON.stringify(list.slice(0, 300))); } catch (e) {}
+    return list;
+  });
+  if (cached) {
+    window._expensesCache = cached;
+    refresh.then(() => {
+      const listEl = document.getElementById('expense-list');
+      const search = document.getElementById('expense-search');
+      if (listEl && !(search && search.value)) {
+        const activeTab = document.querySelector('#expense-cat-tabs button.active');
+        document.getElementById('page-container').innerHTML = renderExpensesList(window._expensesCache, activeTab ? activeTab.dataset.cat : 'All');
+        wireExpensesPage();
+      }
+    }).catch(() => {});
+    return renderExpensesList(cached, 'All');
+  }
   let expenses = [];
-  try { expenses = await Api.get('getExpenses'); } catch (e) {}
-  window._expensesCache = expenses;
+  try { expenses = await refresh; } catch (e) {}
   return renderExpensesList(expenses, 'All');
 });
 
@@ -102,13 +124,19 @@ function categoryExtraFieldsHtml(category, e, contractors) {
     `;
   }
   if (category === 'Labour & Contractors') {
-    const options = `<option value="">— Not linked to a contractor profile —</option>` + contractors.map(c =>
-      `<option value="${escapeHtml(c['Contractor ID'])}" ${e['Contractor ID'] === c['Contractor ID'] ? 'selected' : ''}>${escapeHtml(c['Name'])}</option>`
-    ).join('');
+    // Free-text name with suggestions from names used before, so each
+    // contractor is spelled the same way and totals correctly on the Dashboard.
+    let name = e['Contractor Name'] || '';
+    if (!name && e['Contractor ID']) {
+      const prof = contractors.find(c => c['Contractor ID'] === e['Contractor ID']);
+      if (prof) name = prof['Name'] || '';
+    }
+    const names = (window._contractorNames || []).map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
     return `
       <div class="field">
-        <label>Contractor <span style="font-weight:400;text-transform:none">— links this to their profile & annual summary</span></label>
-        <select name="contractorId">${options}</select>
+        <label>Contractor Name <span style="font-weight:400;text-transform:none">— totals show on the Dashboard</span></label>
+        <input name="contractorName" list="contractor-names" value="${escapeHtml(name)}" placeholder="Who did you pay?" autocomplete="off" />
+        <datalist id="contractor-names">${names}</datalist>
       </div>
     `;
   }
@@ -135,11 +163,33 @@ function recurringFieldsHtml(e) {
 
 // ---------- Add / edit form ----------
 
+// Form data (jobs, settings, contractor names) is cached in memory + localStorage
+// so the form opens instantly; a fresh copy is fetched quietly in the background.
+function loadExpenseBootstrapCached() {
+  let cached = window._expenseBootstrap;
+  if (!cached) {
+    try { cached = JSON.parse(localStorage.getItem('tradesapp_expense_bootstrap') || 'null'); } catch (e) { cached = null; }
+  }
+  const refresh = Api.get('getExpenseFormBootstrap').then(b => {
+    window._expenseBootstrap = b;
+    window._contractorNames = b.contractorNames || [];
+    try { localStorage.setItem('tradesapp_expense_bootstrap', JSON.stringify(b)); } catch (e) {}
+    return b;
+  });
+  if (cached) {
+    window._expenseBootstrap = cached;
+    window._contractorNames = cached.contractorNames || [];
+    refresh.catch(() => {});
+    return Promise.resolve(cached);
+  }
+  return refresh;
+}
+
 async function showExpenseForm(expense) {
-  document.getElementById('page-container').innerHTML = '<div class="spinner"></div>';
   let jobs = [], settings = {}, contractors = [];
+  if (!window._expenseBootstrap) document.getElementById('page-container').innerHTML = '<div class="spinner"></div>';
   try {
-    const bootstrap = await Api.get('getExpenseFormBootstrap');
+    const bootstrap = await loadExpenseBootstrapCached();
     jobs = bootstrap.jobs || [];
     settings = bootstrap.settings || {};
     contractors = bootstrap.contractors || [];
@@ -287,19 +337,33 @@ async function showExpenseForm(expense) {
     submitBtn.textContent = 'Saving...';
     const data = Object.fromEntries(new FormData(e.target).entries());
     data.isRecurring = document.getElementById('is-recurring').checked;
-    if (pendingReceipt) {
-      data.receiptBase64 = pendingReceipt.base64;
-      data.receiptMimeType = pendingReceipt.mimeType;
-      data.receiptFileName = pendingReceipt.fileName;
-    }
+    // Save the expense FIRST without the photo so it returns fast; the photo
+    // uploads in the background and attaches itself when done.
+    const receiptToUpload = pendingReceipt;
     try {
+      let savedId;
       if (expense) {
         data.expenseId = expense['Expense ID'];
         await Api.post('updateExpense', data);
+        savedId = expense['Expense ID'];
         Toast.show('Expense updated');
       } else {
-        await Api.post('createExpense', data);
+        const rec = await Api.post('createExpense', data);
+        savedId = rec['Expense ID'];
         Toast.show('Expense saved');
+      }
+      if (data.contractorName) {
+        window._contractorNames = [data.contractorName, ...(window._contractorNames || []).filter(n => n.toLowerCase() !== data.contractorName.toLowerCase())];
+      }
+      if (receiptToUpload && savedId) {
+        Toast.show('Saved — receipt uploading in the background…');
+        Api.post('updateExpense', {
+          expenseId: savedId,
+          receiptBase64: receiptToUpload.base64,
+          receiptMimeType: receiptToUpload.mimeType,
+          receiptFileName: receiptToUpload.fileName
+        }).then(() => Toast.show('Receipt attached'))
+          .catch(err => Toast.show('Receipt upload failed: ' + err.message + ' — re-open the expense to retry'));
       }
       navigateAndWire('expenses');
     } catch (err) {
