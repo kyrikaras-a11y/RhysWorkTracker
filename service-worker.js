@@ -1,4 +1,4 @@
-const CACHE_NAME = 'trades-app-shell-v31';
+const CACHE_NAME = 'trades-app-shell-v32';
 const APP_SHELL = [
   './',
   './index.html',
