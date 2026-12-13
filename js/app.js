@@ -268,6 +268,7 @@ Router.register('settings', async () => {
       <div class="field"><label>Default Hourly Rate ($)</label><input id="s-hourly-rate" type="number" step="0.01" value="${escapeHtml(settings['Default Hourly Rate'] || '65')}" /></div>
       <div class="field"><label>Trade Licence Number <span style="font-weight:400;text-transform:none">— shown on quotes & invoices</span></label><input id="s-licence-number" value="${escapeHtml(settings['Licence Number'] || '')}" /></div>
       <div class="field"><label>Overdue Notification Email <span style="font-weight:400;text-transform:none">— sent to you, never the client</span></label><input id="s-notification-email" type="email" value="${escapeHtml(settings['Notification Email'] || '')}" placeholder="Defaults to your business email above" /></div>
+      <div class="field"><label>Tax Already Paid This FY ($) <span style="font-weight:400;text-transform:none">— PAYG instalments / tax withheld; used by the Dashboard tax estimate</span></label><input id="s-tax-paid" type="number" step="0.01" value="${escapeHtml(settings['Tax Paid This FY'] || '')}" /></div>
       <div class="field-row">
         <div class="field"><label>Invoice Payment Terms (days)</label><input id="s-invoice-terms-days" type="number" value="${escapeHtml(settings['Invoice Payment Terms (days)'] || '14')}" /></div>
         <div class="field"><label>Quote Validity (days)</label><input id="s-quote-validity-days" type="number" value="${escapeHtml(settings['Quote Validity (days)'] || '30')}" /></div>
@@ -332,6 +333,7 @@ function wireSettingsPage() {
         'Default Hourly Rate': document.getElementById('s-hourly-rate').value,
         'Licence Number': document.getElementById('s-licence-number').value,
         'Notification Email': document.getElementById('s-notification-email').value,
+        'Tax Paid This FY': document.getElementById('s-tax-paid').value,
         'Invoice Payment Terms (days)': document.getElementById('s-invoice-terms-days').value,
         'Quote Validity (days)': document.getElementById('s-quote-validity-days').value,
         'Bank Account Name': document.getElementById('s-bank-name').value,
