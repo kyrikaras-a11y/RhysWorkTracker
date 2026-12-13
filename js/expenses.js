@@ -123,23 +123,6 @@ function categoryExtraFieldsHtml(category, e, contractors) {
       <div class="field"><label>Premium ($)</label><input name="premium" type="number" step="0.01" value="${escapeHtml(e['Premium'] || '')}" /></div>
     `;
   }
-  if (category === 'Labour & Contractors') {
-    // Free-text name with suggestions from names used before, so each
-    // contractor is spelled the same way and totals correctly on the Dashboard.
-    let name = e['Contractor Name'] || '';
-    if (!name && e['Contractor ID']) {
-      const prof = contractors.find(c => c['Contractor ID'] === e['Contractor ID']);
-      if (prof) name = prof['Name'] || '';
-    }
-    const names = (window._contractorNames || []).map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
-    return `
-      <div class="field">
-        <label>Contractor Name <span style="font-weight:400;text-transform:none">— totals show on the Dashboard</span></label>
-        <input name="contractorName" list="contractor-names" value="${escapeHtml(name)}" placeholder="Who did you pay?" autocomplete="off" />
-        <datalist id="contractor-names">${names}</datalist>
-      </div>
-    `;
-  }
   return '';
 }
 
@@ -200,6 +183,15 @@ async function showExpenseForm(expense) {
   ).join('');
 
   const category = expense ? expense['Category'] : EXPENSE_CATEGORIES[0];
+  // For Labour & Contractors the Supplier box IS the contractor's name.
+  let supplierInitial = expense ? (expense['Supplier'] || '') : '';
+  if (expense && category === 'Labour & Contractors' && !supplierInitial) {
+    supplierInitial = expense['Contractor Name'] || '';
+    if (!supplierInitial && expense['Contractor ID']) {
+      const prof = contractors.find(c => c['Contractor ID'] === expense['Contractor ID']);
+      if (prof) supplierInitial = prof['Name'] || '';
+    }
+  }
   const dateVal = expense ? formatDateForInput(expense['Date']) : formatDateForInput(new Date());
 
   document.getElementById('page-container').innerHTML = `
@@ -216,7 +208,7 @@ async function showExpenseForm(expense) {
       </div>
       <div class="field-row">
         <div class="field"><label>Date</label><input name="date" type="date" value="${dateVal}" required /></div>
-        <div class="field"><label>Supplier</label><input name="supplier" value="${escapeHtml(expense ? expense['Supplier'] : '')}" /></div>
+        <div class="field"><label id="supplier-label">Supplier</label><input id="supplier-input" name="supplier" value="${escapeHtml(supplierInitial)}" autocomplete="off" /><datalist id="contractor-names">${(window._contractorNames || []).map(n => `<option value="${escapeHtml(n)}"></option>`).join('')}</datalist></div>
       </div>
       <div class="field"><label>Description</label><input name="description" value="${escapeHtml(expense ? expense['Description'] : '')}" /></div>
       <div class="field"><label>Link to Job (optional)</label><select name="jobId">${jobOptions}</select></div>
@@ -296,7 +288,15 @@ async function showExpenseForm(expense) {
   document.getElementById('gst-mode-inclusive').addEventListener('change', updateAmountPreview);
   updateAmountPreview();
 
+  function syncSupplierLabel() {
+    const isLabour = document.getElementById('expense-category').value === 'Labour & Contractors';
+    document.getElementById('supplier-label').textContent = isLabour ? 'Contractor name' : 'Supplier';
+    const inp = document.getElementById('supplier-input');
+    if (isLabour) inp.setAttribute('list', 'contractor-names'); else inp.removeAttribute('list');
+  }
+  syncSupplierLabel();
   document.getElementById('expense-category').addEventListener('change', (e) => {
+    syncSupplierLabel();
     document.getElementById('category-extra-fields').innerHTML = categoryExtraFieldsHtml(e.target.value, expense, contractors);
   });
 
@@ -337,6 +337,7 @@ async function showExpenseForm(expense) {
     submitBtn.textContent = 'Saving...';
     const data = Object.fromEntries(new FormData(e.target).entries());
     data.isRecurring = document.getElementById('is-recurring').checked;
+    if (data.category === 'Labour & Contractors') data.contractorName = (data.supplier || '').trim();
     // Save the expense FIRST without the photo so it returns fast; the photo
     // uploads in the background and attaches itself when done.
     const receiptToUpload = pendingReceipt;
@@ -352,7 +353,7 @@ async function showExpenseForm(expense) {
         savedId = rec['Expense ID'];
         Toast.show('Expense saved');
       }
-      if (data.contractorName) {
+      if (data.category === 'Labour & Contractors' && data.contractorName) {
         window._contractorNames = [data.contractorName, ...(window._contractorNames || []).filter(n => n.toLowerCase() !== data.contractorName.toLowerCase())];
       }
       if (receiptToUpload && savedId) {
