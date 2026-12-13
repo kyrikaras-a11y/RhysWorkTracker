@@ -50,7 +50,7 @@ function renderContractorSection(c, period) {
   if (!c) return '<div class="card"><p>No contractor data yet.</p></div>';
   const lists = { month: c.month, quarter: c.quarter, fy: c.fy };
   const labels = { month: 'This Month', quarter: c.quarterLabel || 'This Quarter', fy: 'FY ' + (c.fyLabel || '') };
-  const list = lists[period] || [];
+  const list = (lists[period] || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const total = list.reduce((s, x) => s + (parseFloat(x.total) || 0), 0);
   const tabs = ['month', 'quarter', 'fy'].map(k =>
     `<button data-period="${k}" class="${k === period ? 'active' : ''}">${escapeHtml(labels[k])}</button>`).join('');
