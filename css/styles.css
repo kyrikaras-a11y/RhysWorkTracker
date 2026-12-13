@@ -96,7 +96,8 @@ p { margin: 0 0 8px; color: var(--text-muted); }
   background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
-.topbar .title { font-size: 1.2rem; font-weight: 800; }
+.topbar .title { font-size: 1.1rem; font-weight: 800; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.topbar .title .logo { width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0; object-fit: cover; }
 .icon-btn {
   width: var(--tap);
   height: var(--tap);
