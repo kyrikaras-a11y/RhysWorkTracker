@@ -140,13 +140,6 @@ function renderDashboard(data) {
     <h3 style="margin-top:20px">Contractors</h3>
     ${renderContractorSection(data.contractors, window._contractorPeriod || 'month')}
 
-    <h3 style="margin-top:20px">GST (FY ${escapeHtml(data.gst.periodLabel || '')})</h3>
-    <div class="card">
-      <div class="card-row"><span class="label">Collected</span><span class="value">${dbMoney(data.gst.gstCollected)}</span></div>
-      <div class="card-row"><span class="label">Paid</span><span class="value">${dbMoney(data.gst.gstPaid)}</span></div>
-      <div class="card-row" style="border-top:1px solid var(--border);margin-top:4px;padding-top:8px"><span class="label" style="font-weight:700">${data.gst.netPayable >= 0 ? 'Estimated Payable' : 'Refund Owed to You'}</span><span class="value ${gstClass}" style="font-weight:800">${dbMoney(Math.abs(data.gst.netPayable))}</span></div>
-    </div>
-
     <h3 style="margin-top:20px">Jobs</h3>
     <div class="stat-grid">
       <div class="stat-card"><div class="stat-label">Active</div><div class="stat-value">${data.jobs.active}</div></div>
@@ -169,6 +162,13 @@ function renderDashboard(data) {
     ${data.charts.expenseCategoryBreakdown.length ? `<div class="card"><h3>Expenses by Category (FYTD)</h3><canvas id="chart-expense-categories" height="240"></canvas></div>` : ''}
 
     ${renderTaxEstimate(data.taxEstimate)}
+
+    <h3 style="margin-top:20px">GST (FY ${escapeHtml(data.gst.periodLabel || '')})</h3>
+    <div class="card">
+      <div class="card-row"><span class="label">Collected</span><span class="value">${dbMoney(data.gst.gstCollected)}</span></div>
+      <div class="card-row"><span class="label">Paid</span><span class="value">${dbMoney(data.gst.gstPaid)}</span></div>
+      <div class="card-row" style="border-top:1px solid var(--border);margin-top:4px;padding-top:8px"><span class="label" style="font-weight:700">${data.gst.netPayable >= 0 ? 'Estimated Payable' : 'Refund Owed to You'}</span><span class="value ${gstClass}" style="font-weight:800">${dbMoney(Math.abs(data.gst.netPayable))}</span></div>
+    </div>
   `;
 }
 
