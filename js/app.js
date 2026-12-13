@@ -399,6 +399,14 @@ document.addEventListener('DOMContentLoaded', () => {
     navigator.serviceWorker.register('./service-worker.js').catch(() => {});
   }
 
+  // Wake the Apps Script server the moment the app opens (the first call after
+  // a quiet spell is the slow one), and pre-load the New Invoice/Quote data.
+  if (Api.getBaseUrl()) {
+    Api.get('ping').catch(() => {}).then(() => {
+      if (typeof composerRefresh === 'function') composerRefresh().catch(() => {});
+    });
+  }
+
   const initialRoute = window.location.hash.replace('#', '') || 'dashboard';
   navigateAndWire(initialRoute);
 });
